@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>3D STAR FOX - 2 Stages</title>
+    <style>
+        body { margin:0; background:#000; color:#fff; font-family:monospace; overflow:hidden; height:100vh; user-select:none; }
+        #stg { position:absolute; width:100%; height:75%; background:radial-gradient(#001133, #000); overflow:hidden; cursor:crosshair; perspective:300px; }
+        .s3d { position:absolute; width:100%; height:100%; transform-style:preserve-3d; }
+        /* 背景の3D星 */
+        .s3d::before { content:""; position:absolute; width:100%; height:100%; background-image:radial-gradient(2px 2px at 20% 30%,#fff,#0000), radial-gradient(3px 3px at 70% 60%,#fff,#0000); background-size:400px 400px; animation:w 1.2s linear infinite; }
+        @keyframes w { 0% { transform:translateZ(-800px); opacity:0; } 10%,90% { opacity:1; } 100% { transform:translateZ(200px); opacity:0; } }
+        /* 照準 & 自機 */
+        #ret { position:absolute; width:40px; height:40px; border:2px dashed #0f0; border-radius:50%; transform:translate3d(-50%,-50%,-150px); pointer-events:none; z-index:5; }
+        #aw { position:absolute; width:100px; height:60px; pointer-events:none; transform-style:preserve-3d; transition:transform 0.1s; z-index:4; }
+        .bt { width:0; border:25px solid #0000; border-bottom:60px solid #eee; position:absolute; left:25px; transform:rotateX(20deg) translateZ(5px); }
+        .wl, .wr { width:0; border-top:20px solid #0000; position:absolute; bottom:0; }
+        .wl { border-right:35px solid #05f; left:0; transform:rotateY(30deg); }
+        .wr { border-left:35px solid #05f; right:0; transform:rotateY(-30deg); }
+        /* 巨大水色光弾 */
+        .lz { position:absolute; width:40px; height:40px; background:radial-gradient(circle,#fff 20%,#0ff 60%,#0ff0); border-radius:50%; pointer-events:none; box-shadow:0 0 40px #0ff; animation:l .4s cubic-bezier(.25,.46,.45,.94) forwards; z-index:3; }
+        @keyframes l { 0% { transform:translate3d(var(--sx),var(--sy),0) translate(-50%,-50%); opacity:1; } 100% { transform:translate3d(var(--tx),var(--ty),-500px) translate(-50%,-50%) scale(.3); opacity:.5; } }
+
+        /* 雑魚敵：奥から手前へ通過（既存踏襲） */
+        .e { position:absolute; transform-style:preserve-3d; pointer-events:none; animation:em 3.2s linear forwards; }
+        @keyframes em { 0% { transform:translate3d(var(--ex),var(--ey),-800px) scale(.1); opacity:0; } 15%,88% { opacity:1; } 100% { transform:translate3d(var(--etx),var(--ety),200px) scale(2.6); opacity:0; } }
+        .zk { width:40px; height:30px; background:#f33; clip-path:polygon(50% 0,0 100%,100% 100%); border-bottom:6px solid #ff0; }
+        .zk2 { width:44px; height:34px; background:#f70; clip-path:polygon(50% 0,0 100%,100% 100%); border-bottom:6px solid #ff0; box-shadow:0 0 10px #f70; }
+
+        /* ボス系：出現後は定位置に留まる（JS制御） */
+        .eb { position:absolute; transform-style:preserve-3d; pointer-events:none; opacity:0; transition:opacity .6s; }
+        .eb.show { opacity:1; }
+        .mb { width:80px; height:80px; background:#aa00ff; border:4px solid #ff00ff; box-shadow:0 0 20px #aa00ff; animation:r 2s linear infinite; }
+        .bs { width:150px; height:110px; background:#552200; border:5px solid #f80; box-shadow:0 0 30px #f80; clip-path:polygon(10% 0,90% 0,100% 60%,50% 100%,0 60%); animation:pulse 1.4s ease-in-out infinite alternate; }
+        @keyframes pulse { 100% { filter:brightness(1.5); } }
+        .fb { width:220px; height:220px; background:#333; border:6px solid #0f0; border-radius:30%; box-shadow:0 0 30px #0f0; display:flex; align-items:center; justify-content:center; font-weight:bold; color:#0f0; text-align:center; font-size:14px; animation:r 3s linear infinite; }
+        @keyframes r { 100% { transform:rotateX(360deg) rotateY(360deg); } }
+
+        /* UI */
+        #hp-c { position:absolute; top:16px; left:15%; width:70%; display:none; z-index:6; }
+        #hp-name { font-size:13px; color:#f80; text-shadow:0 0 4px #000; margin-bottom:2px; letter-spacing:1px; }
+        #hp-bar { width:100%; height:14px; border:2px solid #f00; background:#200; }
+        #hp { width:100%; height:100%; background:#f50; transition:width .15s; }
+        #stage-title { position:absolute; top:0; left:0; width:100%; height:75%; display:flex; align-items:center; justify-content:center; flex-direction:column; background:#000; z-index:20; transition:opacity .8s; }
+        #stage-title h1 { font-size:42px; color:#0ff; text-shadow:0 0 12px #0ff; letter-spacing:4px; margin:0 0 10px; }
+        #stage-title p { color:#fa0; letter-spacing:2px; }
+        #stage-title.hide { opacity:0; pointer-events:none; }
+        .ui { position:absolute; bottom:0; width:100%; height:25%; background:#050510; border-top:3px solid #fa0; box-sizing:border-box; padding:20px; display:flex; justify-content:space-between; align-items:center; }
+        .m { width:150px; height:12px; border:1px solid #fa0; background:#310; }
+        .f { width:100%; height:100%; background:#f50; transition:width .3s; }
+        .ms { color:#0f0; border:1px solid #0f0; padding:10px; width:45%; text-align:center; background:rgba(0,255,0,.05); font-size:13px; }
+        #stage-label { position:absolute; top:8px; right:12px; color:#0ff; font-size:12px; letter-spacing:2px; z-index:6; }
+    </style>
+</head>
+<body>
+    <div id="stg">
+        <div id="stage-title"><h1 id="st-h1">STAGE 1</h1><p id="st-p">惑星コーネリア突入</p></div>
+        <div id="stage-label">STAGE 1 / WAVE 1</div>
+        <div id="hp-c"><div id="hp-name">---</div><div id="hp-bar"><div id="hp"></div></div></div>
+        <div class="s3d" id="sp">
+            <div id="ret"></div>
+            <div id="aw"><div class="bt"></div><div class="wl"></div><div class="wr"></div></div>
+        </div>
+    </div>
+    <div class="ui">
+        <div class="m"><div class="f" id="progressBar"></div></div>
+        <div class="ms" id="msg">FOX: "Entering enemy airspace!"</div>
+        <div style="text-align:right">SCORE: <span id="sc" style="color:#0ff">000000</span></div>
+    </div>
+    <script>
+        const stg=document.getElementById('stg'), sp=document.getElementById('sp'), aw=document.getElementById('aw'), ret=document.getElementById('ret'),
+              sc=document.getElementById('sc'), msg=document.getElementById('msg'), hpc=document.getElementById('hp-c'), hp=document.getElementById('hp'),
+              hpName=document.getElementById('hp-name'), stageTitle=document.getElementById('stage-title'), stH1=document.getElementById('st-h1'),
+              stP=document.getElementById('st-p'), stageLabel=document.getElementById('stage-label'), progressBar=document.getElementById('progressBar');
+
+        let px=innerWidth/2, py=innerHeight*0.4, tx=px, ty=py, score=0, keys={}, enemies=[], boss=null, tick=0;
+
+        stg.onmousemove = e => { tx=e.clientX; ty=e.clientY; };
+        window.onkeydown = e => { keys[e.key]=true; if(e.key===' ') fire(); };
+        window.onkeyup = e => keys[e.key]=false;
+        stg.onmousedown = () => fire();
+
+        // ===== ステージ定義：2面構成 / 雑魚 → 中ボス → (2面のみ)ボス → 大ボス =====
+        const STAGES = [
+            {
+                title:"STAGE 1", sub:"惑星コーネリア突入",
+                phases:[
+                    { kind:'wave', type:'zk',  hp:1, count:3, msg:'SLIPPY: "雑魚編隊、3機接近!"' },
+                    { kind:'wave', type:'zk',  hp:1, count:5, msg:'FALCO: "まだまだ来るぞ!"' },
+                    { kind:'boss', type:'mb',  hp:8,  name:'中ボス：ヴァルロ強襲機', msg:'PEPPY: "中ボス反応あり、気を抜くな!"', clearMsg:'FOX: "中ボス撃破!"' }
+                ],
+                clearMsg:'PEPPER: "よくやった。続いてステージ2、要塞コアへ向かえ。"'
+            },
+            {
+                title:"STAGE 2", sub:"要塞コア攻略",
+                phases:[
+                    { kind:'wave', type:'zk2', hp:2, count:6, msg:'SLIPPY: "敵増援、装甲が厚いぞ!"' },
+                    { kind:'wave', type:'zk2', hp:2, count:8, msg:'FALCO: "きりがねえ!"' },
+                    { kind:'boss', type:'mb',  hp:14, name:'中ボス：ペッパー護衛隊長機', msg:'PEPPY: "二体目の中ボスだ!"', clearMsg:'FOX: "突破した!"' },
+                    { kind:'boss', type:'bs',  hp:22, name:'ボス：ガンシップ・アンドルフ', msg:'ANDROSS: "ここまでか、キツネめ..."', clearMsg:'FALCO: "ボス撃破、まだ油断するな!"' },
+                    { kind:'boss', type:'fb',  hp:35, name:'大ボス：アンドルフ・コア', msg:'FOX: "奴のコアだ、狙え!"', clearMsg:'PEPPER: "銀河に平和が戻った!"' }
+                ],
+                clearMsg:'GAME CLEAR — ありがとう、フォックス。'
+            }
+        ];
+
+        let stageIdx=0, phaseIdx=0, phaseState='idle'; // idle | running | waiting_next
+
+        function updateStageLabel() {
+            const s=STAGES[stageIdx];
+            const kind = s.phases[phaseIdx].kind==='wave' ? `WAVE ${phaseIdx+1}` : (s.phases[phaseIdx].name.split('：')[0]);
+            stageLabel.textContent = `${s.title} / ${kind}`;
+        }
+
+        function showStageTitle(title, sub, cb) {
+            stH1.textContent=title; stP.textContent=sub;
+            stageTitle.classList.remove('hide');
+            setTimeout(()=>{ stageTitle.classList.add('hide'); cb && cb(); }, 1800);
+        }
+
+        function startStage(i) {
+            stageIdx=i; phaseIdx=0;
+            showStageTitle(STAGES[i].title, STAGES[i].sub, ()=>startPhase());
+        }
+
+        function startPhase() {
+            const ph=STAGES[stageIdx].phases[phaseIdx];
+            msg.textContent = ph.msg;
+            updateStageLabel();
+            progressBar.style.width = `${Math.round(((phaseIdx)/STAGES[stageIdx].phases.length)*100)}%`;
+            if (ph.kind==='wave') {
+                phaseState='running';
+                let spawned=0;
+                const iv=setInterval(()=>{
+                    if (spawned>=ph.count) { clearInterval(iv); return; }
+                    spawnZako(ph.type, ph.hp);
+                    spawned++;
+                }, 260);
+            } else {
+                phaseState='running';
+                spawnBoss(ph.type, ph.hp, ph.name);
+            }
+        }
+
+        function endPhaseAndAdvance() {
+            const ph=STAGES[stageIdx].phases[phaseIdx];
+            phaseState='waiting_next';
+            if (ph.clearMsg) msg.textContent = ph.clearMsg;
+            setTimeout(()=>{
+                phaseIdx++;
+                if (phaseIdx>=STAGES[stageIdx].phases.length) {
+                    // ステージクリア
+                    msg.textContent = STAGES[stageIdx].clearMsg;
+                    progressBar.style.width='100%';
+                    if (stageIdx+1<STAGES.length) {
+                        setTimeout(()=>startStage(stageIdx+1), 2200);
+                    } else {
+                        phaseState='gamecleared';
+                        setTimeout(()=>{
+                            stH1.textContent='GAME CLEAR'; stP.textContent=`FINAL SCORE: ${String(score).padStart(6,'0')}`;
+                            stageTitle.classList.remove('hide');
+                        }, 1800);
+                    }
+                } else {
+                    startPhase();
+                }
+            }, 1600);
+        }
+
+        function fire() {
+            ret.style.borderColor = '#0ff'; setTimeout(()=>ret.style.borderColor='#0f0', 80);
+            [-35, 35].forEach(o => {
+                const l=document.createElement('div'); l.className='lz';
+                l.style.setProperty('--sx',`${px+o}px`); l.style.setProperty('--sy',`${py+10}px`);
+                l.style.setProperty('--tx',`${tx}px`); l.style.setProperty('--ty',`${ty}px`);
+                sp.appendChild(l);
+                setTimeout(() => {
+                    // 雑魚判定
+                    enemies.forEach(n => {
+                        const r=n.v.getBoundingClientRect(), ex=r.left+r.width/2, ey=r.top+r.height/2;
+                        if (Math.hypot(tx-ex, ty-ey) < 45) hitZako(n);
+                    });
+                    // ボス判定
+                    if (boss) {
+                        const r=boss.v.getBoundingClientRect(), ex=r.left+r.width/2, ey=r.top+r.height/2;
+                        const rad = boss.type==='mb'?70:(boss.type==='bs'?110:150);
+                        if (Math.hypot(tx-ex, ty-ey) < rad) hitBoss();
+                    }
+                }, 220);
+                l.onanimationend = () => l.remove();
+            });
+        }
+
+        function hitZako(n) {
+            n.h--; n.v.style.filter='brightness(3)'; setTimeout(()=>n.v.style.filter='',60);
+            if (n.h<=0) {
+                score+=10; sc.textContent=String(score).padStart(6,'0');
+                n.e.remove(); enemies=enemies.filter(e=>e!==n);
+            }
+        }
+
+        function hitBoss() {
+            if (!boss) return;
+            boss.h--; boss.v.style.filter='brightness(3)'; setTimeout(()=>{ if(boss) boss.v.style.filter=''; },60);
+            hp.style.width = `${Math.max(0,(boss.h/boss.maxH)*100)}%`;
+            if (boss.h<=0) {
+                score += boss.type==='mb'?300:(boss.type==='bs'?800:2000);
+                sc.textContent=String(score).padStart(6,'0');
+                boss.e.remove(); boss=null;
+                hpc.style.display='none';
+                if (phaseState==='running') endPhaseAndAdvance();
+            }
+        }
+
+        function spawnZako(type, hpVal) {
+            const c=document.createElement('div'), v=document.createElement('div');
+            const x=Math.random()*innerWidth, y=Math.random()*innerHeight*0.55;
+            c.className='e';
+            c.style.setProperty('--ex',`${x}px`); c.style.setProperty('--ey',`${y}px`);
+            c.style.setProperty('--etx',`${x+(Math.random()-0.5)*400}px`); c.style.setProperty('--ety',`${y+(Math.random()-0.5)*300}px`);
+            v.className=type; c.appendChild(v); sp.appendChild(c);
+            let d={e:c, v:v, h:hpVal};
+            enemies.push(d);
+            c.onanimationend = () => { c.remove(); enemies=enemies.filter(e=>e!==d); checkWaveDone(); };
+        }
+
+        function checkWaveDone() {
+            const ph=STAGES[stageIdx].phases[phaseIdx];
+            if (ph.kind==='wave' && phaseState==='running' && enemies.length===0) {
+                // 該当waveの湧き終わりを簡易判定：一定時間敵0が続いたら次へ
+                if (!checkWaveDone._t) {
+                    checkWaveDone._t = setTimeout(()=>{
+                        checkWaveDone._t=null;
+                        if (enemies.length===0 && phaseState==='running') endPhaseAndAdvance();
+                    }, 500);
+                }
+            }
+        }
+
+        function spawnBoss(type, hpVal, name) {
+            const c=document.createElement('div'), v=document.createElement('div');
+            c.className='eb'; v.className=type;
+            if (type==='fb') v.textContent='ANDROSS CORE';
+            c.appendChild(v); sp.appendChild(c);
+            boss = { e:c, v:v, type:type, h:hpVal, maxH:hpVal, basex:innerWidth/2, basey:innerHeight*0.35, spawnT:performance.now() };
+            hpName.textContent = name;
+            hpc.style.display='block';
+            hp.style.width='100%';
+            requestAnimationFrame(()=>c.classList.add('show'));
+        }
+
+        (function loop() {
+            tick++;
+            if(keys.ArrowUp||keys.w) ty=Math.max(40,ty-8); if(keys.ArrowDown||keys.s) ty=Math.min(stg.clientHeight-40,ty+8);
+            if(keys.ArrowLeft||keys.a) tx=Math.max(40,tx-8); if(keys.ArrowRight||keys.d) tx=Math.min(stg.clientWidth-40,tx+8);
+            let dx=tx-px, dy=ty-py; px+=dx*.12; py+=dy*.12;
+            let rz=Math.max(-35,Math.min(35,dx*.4)), ry=Math.max(-25,Math.min(25,dx*.2)), rx=Math.max(-15,Math.min(15,-dy*.2));
+            ret.style.transform=`translate3d(${tx}px,${ty}px,-150px)`;
+            aw.style.transform=`translate3d(${px-50}px,${py-30}px,0) rotateZ(${rz}deg) rotateY(${ry}deg) rotateX(${rx}deg)`;
+
+            if (boss) {
+                const t=(performance.now()-boss.spawnT)/1000;
+                const bx = boss.basex + Math.sin(t*0.6)*70;
+                const by = boss.basey + Math.cos(t*0.5)*35;
+                boss.v.style.transform = `translate3d(${bx}px,${by}px,-200px)`;
+            }
+            requestAnimationFrame(loop);
+        })();
+
+        // 起動
+        startStage(0);
+    </script>
+</body>
+</html>
